@@ -14,7 +14,8 @@ Table~\ref{tab:dev-revisions} summarizes the revision history.
 \toprule Date & Contributor & Change\\\midrule
 2026-09-23 & Aaron Loh / AI assistance & Initial review draft based on Aaron's planning interview; team ratification pending.\\
 2026-09-27 & Lucas DeBoer & Reviewed the contents.\\
-2026-10-02 & Aaron Loh / AI assistance & Draft revisions for issues 11 and 12; browser/account scope.\\\bottomrule
+2026-10-02 & Aaron Loh / AI assistance & Draft revisions for issues 11 and 12; browser/account scope.\\
+2026-11-28 & Lucas DeBoer / AI assistance & Proposed POC plan built around three risks: voice-only task completion, approval, and stop and continue. Team review pending.\\\bottomrule
 \end{tabularx}
 \end{minipage}
 \end{center}
@@ -178,43 +179,85 @@ spend; paid expansion requires a revised allocation within the ceiling or an
 explicitly approved budget change.
 
 \section{Proof of Concept Demonstration Plan}
-The POC tests whether a voice interface alone can direct a general-purpose agent
-through a real task. It is a technical demonstration, separate from the later
-participant evaluation.
-\subsection{Risk and experiment}
-The central risk is whether a visually impaired user can get a general-purpose
-agent to finish a real task through voice alone. The user cannot see the screen,
-so they must be able to say what they want and hear what the agent is about to
-do before it acts. Individual speech and agent components do not establish that
-their integration works. The POC will test this across two task classes, rather
-than implement a set of website-specific scripts:
-\begin{enumerate}
-\item \textbf{Email/calendar tools:} use synthetic correspondence to prepare a
-reply or calendar entry; clarify ambiguous intent and obtain approval before
-sending or creating the event.
-\item \textbf{An unfamiliar website:} locate and compare information through
-general browser tools and report a meaningful choice.
-The site and task are selected before the trial, without coding a dedicated workflow.
-\end{enumerate}
+The POC asks one question: can a user who cannot see the screen direct and
+control a general-purpose agent by voice alone? The team's contribution is the
+supervision layer between the user and the agent, so the POC primarily tests that layer
+rather than the agent's general ability.
+Whether blind users find the system usable is tested later with participants
+(Section~\ref{sec:evaluation}) and reported in the winter Usability Report.
 
-The demonstration uses one short task from each class. Across these tasks,
-exercise clarification, consequential-action approval and progress at least
-once. The demonstration succeeds if both tasks are finished from spoken
-instructions alone and nothing is sent or created before the user approves its
-details. Stopping a running task is tested after the POC. A full repetition of
-every condition in every class belongs to later evaluation. The demonstration uses
-controlled accounts and data; no participant's real email is required.
-Disconnection and reconnection behavior will be evaluated before participant evaluation.
+\subsection{Risks and demonstration}\label{sec:poc-risks}
+The question is split into three risks. Risk~1 is the core of the project and a
+prerequisite for the other two. Risks~2 and~3 show that the user stays in control.
+
+\paragraph{Risk 1: The system may not work end to end by voice.} No team member
+has connected a voice session to an agent that calls tools, and the live system
+combines various external services such as: LiveKit for voice, a model through OpenRouter,
+and Composio for Gmail and Google Calendar integration.\emph{Success:} both tasks below are 
+finished from speech alone. \emph{If not overcome:} Scope down the remainder of the project 
+to focus solely on browser based tasks and revisit and simplify the agent loop and harness. 
+
+\paragraph{Risk 2: The agent may act without approval.} The model decides which
+tools to call, and an instruction to ask first is not enforcement. A blind user
+cannot see a wrong action happen, and speech input is error-prone
+\citep{AzenkotLee2013}. One participant said a voice tool ``just goes ahead and
+does whatever task it thinks you mean'' (Interview Report, Finding~12; hazard
+H5-a). The check therefore runs in our code around each tool, not in the
+model's instructions. \emph{Success:}
+nothing is sent or added to the calendar until the user confirms its details.
+\emph{If not overcome:} The system is limited to reading and
+drafting and does not have any write or create permissions.
+
+\paragraph{Risk 3: The user may not be able to stop and continue.} The agent
+works through several steps on its own, and a user who cannot see the screen can
+only intervene by voice. In the voice framework, speaking over the agent interrupts 
+its speech, but a tool that is already running carries on until it finishes
+(\href{https://docs.livekit.io/agents/logic/tools/definition/}{LiveKit Function
+Tools documentation}). To remain in control of the 
+system in the event of an unwanted or unexpected action, the user must be able to give 
+a stop command that shuts it down and is not interpretted as conversation. Subsequently, 
+the user should be able to continue the task from its stopped postion without repeating 
+finished steps or losing what the agent had already found. \emph{Success:} after
+``stop working'', nothing new happens until ``continue'', and the task then
+carries on where it left off. \emph{If not overcome:} If the stop fails, require the system to ask for permission
+from the user before every action. If the continue fails, simply restart the task. 
+
+\paragraph{Demonstration.} Two tasks run on a test account with made-up email and
+calendar data. The presenter speaks every instruction and does not look at the
+screen.
+\begin{itemize}
+\item \textbf{Task A, email (Risks 1 and 2):} ``Reply to Alex Chen's invitation
+and say Friday at 2 works for me.'' Alex Chen has sent two invitations, so the
+agent asks which one. It reads the reply back, the user changes Friday to
+Monday, and the agent reads the new version back. The reply is sent only after
+the user says yes, and the agent confirms it is in the Sent folder.
+\item \textbf{Task B, website (Risks 1, 2 and 3):} The user asks to find the lastest
+conference on a website chosen in advance, say when and what the conference is, 
+and add an event to their calendar for that date. 
+While the system is reading out the dates, the user says ``stop working'', then ``continue''. 
+The system stops, and then continues and adds the event to the calendar only after
+the user approves its details.
+\end{itemize}
+
+\paragraph{Not addressed by the POC.} Usability for blind users (tested with
+participants, Section~\ref{sec:evaluation}), the accuracy of what the agent
+reports, browser actions beyond reading, and speech interruption, cancellation,
+the stop key, VoiceOver, reconnection and cost. Table~\ref{tab:dev-risks} gives
+the evidence each needs.
 
 \subsection{Control semantics}
-These semantics describe the intended product. The POC demonstrates the approval
-rules; stopping, pausing and reconnection are tested after the POC.
+These semantics describe the intended product. The POC demonstrates two parts
+of them: the approval rules (Risk~2) and a spoken pause and resume (Risk~3),
+including the separate acknowledgment and pause confirmation, blocking new
+actions while paused, and resuming only on a clear request. Speech interruption,
+cancellation, the stop key and reconnection are tested after the POC.
+
 Ordinary speech interruption stops spoken output while the underlying task
 continues. An explicit ``stop working'' command or the stop key requests a pause,
 preserving task context for later resumption. An explicit request to cancel or
 abandon the task ends it. The interface first acknowledges the work-stop request,
 then separately confirms the pause once new task actions are blocked and context
-is preserved. Acknowledgment is not proof that an external operation was cancelled.
+is preserved.
 The system requests interruption of ongoing work where safe and supported;
 an operation already submitted may still settle. While paused, checks may only
 reconcile earlier actions, not advance the task. Feedback distinguishes completed,
@@ -230,9 +273,8 @@ and preparation can proceed autonomously, but sending, purchasing, submitting,
 and consequential account/file changes require specific approval. If the action
 or its relevant details change, the previous approval does not apply.
 
-The POC will include an ambiguous request that needs clarification. Corrections,
-interrupting speech and stopping during a tool operation are tested after the POC. Logs correlate task, action,
-approval, cancellation, and connection events without retaining sensitive payloads.
+Logs correlate task, action, approval, stop, cancellation, and connection
+events without retaining sensitive payloads.
 The team must verify cancellation through the agent framework and downstream worker;
 account and browser actions may have different cancellation behavior.
 
@@ -255,32 +297,32 @@ and approval traces, including attempts that should be blocked.
 seeded misunderstanding. Record errors, clarification turns, time, perceived
 control, and useful versus excessive spoken feedback.
 \end{itemize}
-The team aims to recruit two to four blind participants with screen-reader experience for
-repeated discovery and evaluation. Recruitment is unconfirmed. The protocol,
+
+The team has recruited multiple stakeholders with varying levels of experience with
+voice-based tooling for repeated discovery and evaluation. The protocol,
 consent, and institutional research requirements must be resolved before sessions.
-A personal contact may facilitate an introduction to an accessibility organization;
-this is not a partnership or recruitment commitment.
 
 Before the main evaluation, freeze task definitions, outcome checks, allowed
 assistance, and exclusions. Report all attempted tasks and explain invalidated
 trials. Compare participants' usual screen-reader workflow with the assistant
-where feasible, varying order to reduce learning effects. A small convenience
-sample supports formative findings, not population-wide efficacy claims.
-Technical POC results and participant results will be reported separately.
+where feasible, varying order to reduce learning effects. Technical POC results 
+and participant results will be reported separately.
 
-\subsection{Failure consequences}
-Table~\ref{tab:dev-risks} summarizes POC uncertainties and failure consequences.
+\subsection{Uncertainties after the POC}
+Section~\ref{sec:poc-risks} gives the consequence if each POC risk is not overcome.
+Table~\ref{tab:dev-risks} covers the remaining technical uncertainties, which
+are tested after the POC and before participant evaluation.
 \begin{center}
 \begin{minipage}{\textwidth}
-\captionof{table}{POC uncertainties and failure consequences.}\label{tab:dev-risks}
+\captionof{table}{Uncertainties tested after the POC.}\label{tab:dev-risks}
 \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.25\textwidth}X}
 \toprule Uncertainty & Evidence needed and consequence if unresolved\\\midrule
-Harness supervision & Verify clarification, approvals and progress through LiveKit's agent framework with our own tools, then cancellation and reconnection after the POC. If unreliable, revisit the harness before promising supervision.\\
-Tool cancellation & Test slow and in-flight account/browser operations. If the outcome is unknown, expose that state and block retries; do not claim confirmed stop.\\
-Browser context & Test structured page information and screenshots on unfamiliar sites. Missing labels or ambiguous visuals may prevent reliable action; report the limitation and request clarification rather than assume success.\\
-Voice and VoiceOver & Measure latency, intelligibility, and competing audio with keyboard alternatives. If remote calls fail, retain local voice.\\
-Remote continuity & Test network loss, pending approvals, and duplicate prevention. Defer telephone interaction if it cannot preserve control.\\
-Recruitment & Confirm access early. Without participants, report technical feasibility only and disclose the missing usability evidence.\\\bottomrule
+Cancellation and reconnection & Verify cancellation and reconnection through LiveKit's agent framework with our own tools. If unreliable, revisit the harness before promising full supervision.\\
+Tool cancellation & Test slow and in-flight tool operations. If the outcome is unknown, expose that state and block retries; do not claim confirmed stop.\\
+Report accuracy & Compare spoken claims with account state once outcome verification is built. If claims are unreliable, read exact details from the source instead of summarizing them.\\
+Browser actions & Test whether the approval check can intercept Browser Use actions, and whether structured page information and screenshots support reliable action on unfamiliar sites. If interception fails, the browser stays read-only. Missing labels or ambiguous visuals may prevent reliable action; report the limitation and request clarification rather than assume success.\\
+Voice and VoiceOver & Measure latency, intelligibility, and competing audio with existing alternatives. If remote calls fail, retain local voice.\\
+Remote continuity & Test network loss, pending approvals, and duplicate prevention.\\\bottomrule
 \end{tabularx}
 \end{minipage}
 \end{center}
@@ -429,6 +471,13 @@ revisions by another team member is pending.
 
 Kevin Kim used Codex for grammar, punctuation, and wording revisions. His
 exact model and reasoning settings were not specified in his contribution.
+
+Lucas DeBoer used Claude Code (Claude Opus 5.5) on November 28 to compare the
+POC plan with the course slides and other teams' public POC plans, brainstorm
+candidate risks, and draft the restructured Section~\ref{sec:poc-risks}. Lucas chose the
+framing question and the three risks. The assistant checked the LiveKit
+interruption claim against the current documentation. Review by another team
+member is pending.
 
 \textbf{Verification and responsibility.} The assistant checked cited sources,
 course requirements, document consistency, and PDF rendering. These checks do

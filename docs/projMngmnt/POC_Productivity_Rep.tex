@@ -25,32 +25,66 @@ and the POC demo.
 
 \section{Demo Plans}
 
-\textbf{Feasibility risk.} The main risk is whether a blind user can get a
-general-purpose agent to finish a real task through voice alone. The user cannot
-see the screen. So they have to be able to tell the agent what to do and hear
-what it is about to do before it acts. The speech, agent and tool components each
-work on their own, but it has not yet been shown that they work together from
-voice alone.
+\textbf{Question.} Can a user who cannot see the screen direct and control a
+general-purpose agent by voice alone? Whether blind users find it usable is
+tested later with participants. The Development Plan, Section~9.1, gives the
+reasons and evidence for each risk below.
 
-\textbf{What we will demonstrate.} We will run one short task from each task
-class in the Development Plan. Both tasks use spoken instructions and made-up
-email and calendar data.
+\textbf{Risks.} Risk~1 is the core of the project and a prerequisite for the
+other two. Risks~2 and~3 show that the user stays in control.
+\begin{enumerate}
+\item \textbf{The system may not work end to end by voice.} No team member has
+connected a voice session to an agent that calls tools, and the system combines
+several external services: LiveKit for voice, a model through OpenRouter, and
+Composio for Gmail and Google Calendar.
+\item \textbf{The agent may act without approval.} The model decides which tools
+to call, and a blind user cannot see a wrong action happen. The approval check
+therefore runs in our code around each tool, not in the model's instructions.
+\item \textbf{The user may not be able to stop and continue.} Speaking over the
+agent interrupts its speech, but a tool that is already running carries on. The
+user needs a stop command that is not treated as conversation, and a way to
+continue without repeating finished steps.
+\end{enumerate}
+
+\textbf{What we will demonstrate.} Two tasks on a test account with made-up email
+and calendar data. The presenter speaks every instruction and does not look at
+the screen.
 \begin{itemize}
-\item \textbf{Email:} The user asks the agent to reply to an invitation. Two
-senders have the same name, so the agent asks which one the user means. The
-agent reads the reply back and sends it only after the user says yes. The agent
-then checks that the reply is in the Sent folder.
-\item \textbf{Website:} The agent compares ticket options on a conference website
-that we choose in advance and recommends a ticket.
-The agent adds the event to the calendar only after the user approves the
-details.
+\item \textbf{Task A, email (Risks 1 and 2):} ``Reply to Alex Chen's invitation
+and say Friday at 2 works for me.'' Alex Chen has sent two invitations, so the
+agent asks which one. It reads the reply back, the user changes Friday to
+Monday, and the agent reads the new version back. The reply is sent only after
+the user says yes, and the agent confirms it is in the Sent folder.
+\item \textbf{Task B, website (Risks 1, 2 and 3):} the user asks the agent to
+find the latest conference on a website chosen in advance, say when and what it
+is, and add it to their calendar. While the agent is reading out the dates, the
+user says ``stop working'', then ``continue''. The agent stops, then continues,
+and adds the event to the calendar only after the user approves its details.
 \end{itemize}
 
-\textbf{How we will judge it.} The demo succeeds if two things hold in both
-tasks. The task is finished from spoken instructions alone, and nothing is sent
-or created before the user approves its details. Both are visible during the demo, since
-the agent reads each email or event back and acts only after the user says yes.
-Corrections and stopping a running task are tested after the POC.
+\textbf{How we will judge it.}
+\begin{enumerate}
+\item Both tasks are finished from speech alone.
+\item Nothing is sent or added to the calendar until the user confirms its
+details.
+\item After ``stop working'', nothing new happens until ``continue'', and the
+task then carries on where it left off.
+\end{enumerate}
+
+\textbf{If a risk is not overcome.}
+\begin{enumerate}
+\item Scope the rest of the project down to browser-based tasks, and simplify the
+agent loop and harness.
+\item Limit the system to reading and drafting, with no permission to send or
+create anything.
+\item If stopping fails, the system asks for permission before every action. If
+continuing fails, the task is restarted instead.
+\end{enumerate}
+
+\textbf{Not addressed by the POC.} Usability for blind users, the accuracy of
+what the agent reports, browser actions beyond reading, speech interruption,
+cancellation, the stop key, VoiceOver, reconnection and cost. These are tested
+after the POC.
 
 \section{Team Meeting Attendance}
 
