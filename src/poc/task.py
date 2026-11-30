@@ -35,7 +35,8 @@ class Task:
     def __init__(self, request: str) -> None:
         self.request = request
         self.state = State.WORKING
-        self.done_work: list[str] = []  # track what's finished, so a "continue" doesn't repeat it (Risk 3)
+        # track what's finished, so a "continue" doesn't repeat it (Risk 3)
+        self.done_work: list[str] = []  
 
     @property
     def running(self) -> bool:

@@ -10,12 +10,16 @@ from __future__ import annotations
 
 import asyncio
 
-
 MOCK_CONFERENCE_PAGE = (
-    "Harbour Accessibility Conference. Saturday November 21, 2026, 9:00 AM to 5:00 PM, "
-    "Harbour Hall, 12 Front Street. Tickets: Standard $180, includes all talks and lunch. "
-    "Student $60, includes all talks; lunch is not included; student ID required at the "
-    "door. Workshop pass $240, includes all talks, lunch and two workshops."
+    "Harbour Events: accessibility conferences and workshops. "
+    "Just finished: Inclusive Web Forum, Saturday November 14, 2026, 9:00 AM to 4:00 PM, "
+    "Harbour Hall, 12 Front Street. "
+    "Upcoming: Screen Reader Summit, Saturday December 12, 2026, 10:00 AM to 3:00 PM, "
+    "Lakeside Centre, 40 Bay Street. "
+    "Harbour Accessibility Conference, Saturday January 23, 2027, 9:00 AM to 5:00 PM, "
+    "Harbour Hall, 12 Front Street. "
+    "Assistive Tech Expo, Friday February 19, 2027, 11:00 AM to 6:00 PM, "
+    "Pier Pavilion, 5 Harbour Quay."
 )
 
 REMOVED_ACTIONS = ["click", "input", "send_keys", "select_dropdown", "upload_file", "evaluate"]
@@ -34,14 +38,16 @@ async def read_website(
     if not real:
         await asyncio.sleep(delay)  # lets a stop land mid-read when rehearsing (Risk 3)
         return MOCK_CONFERENCE_PAGE
-    
-    from browser_use import Agent, BrowserProfile, BrowserSession, Tools  # optional extras for real website reading
+
+      # optional extras for real website reading
+    from browser_use import Agent, BrowserProfile, BrowserSession, Tools
     from browser_use.llm.openrouter.chat import ChatOpenRouter
 
     agent = Agent(
         task=f"Open {url} and find: {question}",
         llm=ChatOpenRouter(model=model),
-        browser_session=BrowserSession(browser_profile=BrowserProfile(headless=False)),  # run POC website reading in headed mode 
+        # run POC website reading in headed mode 
+        browser_session=BrowserSession(browser_profile=BrowserProfile(headless=False)),
         tools=Tools(exclude_actions=REMOVED_ACTIONS),
         extend_system_message=RULES,
         use_vision=False,
