@@ -39,14 +39,14 @@ async def read_website(
         await asyncio.sleep(delay)  # lets a stop land mid-read when rehearsing (Risk 3)
         return MOCK_CONFERENCE_PAGE
 
-      # optional extras for real website reading
+    # optional extras for real website reading
     from browser_use import Agent, BrowserProfile, BrowserSession, Tools
     from browser_use.llm.openrouter.chat import ChatOpenRouter
 
     agent = Agent(
         task=f"Open {url} and find: {question}",
         llm=ChatOpenRouter(model=model),
-        # run POC website reading in headed mode 
+        # run POC website reading in headed mode
         browser_session=BrowserSession(browser_profile=BrowserProfile(headless=False)),
         tools=Tools(exclude_actions=REMOVED_ACTIONS),
         extend_system_message=RULES,

@@ -36,7 +36,7 @@ class Task:
         self.request = request
         self.state = State.WORKING
         # track what's finished, so a "continue" doesn't repeat it (Risk 3)
-        self.done_work: list[str] = []  
+        self.done_work: list[str] = []
 
     @property
     def running(self) -> bool:
