@@ -14,8 +14,8 @@ Table~\ref{tab:dev-revisions} summarizes the revision history.
 \toprule Date & Contributor & Change\\\midrule
 2026-09-23 & Aaron Loh / AI assistance & Initial review draft based on Aaron's planning interview; team ratification pending.\\
 2026-09-27 & Lucas DeBoer & Reviewed the contents.\\
-2026-10-02 & Aaron Loh / AI assistance & Draft revisions for issues 11 and 12; browser/account scope.\\
-2026-11-28 & Lucas DeBoer / AI assistance & Proposed POC plan built around three risks: voice-only task completion, approval, and stop and continue. Team review pending.\\\bottomrule
+2026-10-02 & Team & Update POC plan\\
+\bottomrule
 \end{tabularx}
 \end{minipage}
 \end{center}
@@ -188,95 +188,70 @@ Whether blind users find the system usable is tested later with participants
 
 \subsection{Risks and demonstration}\label{sec:poc-risks}
 The question is split into three risks. Risk~1 is the core of the project and a
-prerequisite for the other two. Risks~2 and~3 show that the user stays in control.
+prerequisite for the other two. While they are separate risks, Risks~2 and~3 both deal
+with the user remaining in control of the system.
 
 \paragraph{Risk 1: The system may not work end to end by voice.} No team member
-has connected a voice session to an agent that calls tools, and the live system
-combines various external services such as: LiveKit for voice, a model through OpenRouter,
-and Composio for Gmail and Google Calendar integration.\emph{Success:} both tasks below are 
-finished from speech alone. \emph{If not overcome:} Scope down the remainder of the project 
-to focus solely on browser based tasks and revisit and simplify the agent loop and harness. 
+has connected a voice session to an agent that calls tools or used any of the various external services 
+the project will use such as LiveKit (for voice) or OpenRouter (for a model). There is a risk that it will
+take the team much longer than planned to get the pieces to work together. All later features are based on
+the assumption that the user can control the system by voice alone, so this would delay all future milestones.
+
+\emph{Success:} Both tasks below are carried out to completion by speech alone.
+
+\emph{If not overcome:} The fallback depends on which part fails.
+\begin{itemize}
+  \item \emph{Computer control (tools and desktop apps):} narrow the scope to
+        tasks done in the web browser only, which needs far fewer integrations
+        and a simpler agent loop.
+  \item \emph{Voice (LiveKit):} replace the live voice session with a simpler
+        speech-to-text and text-to-speech pipeline
+  \item \emph{Model (OpenRouter):} call a single model provider's API directly.
+\end{itemize}
 
 \paragraph{Risk 2: The agent may act without approval.} The model decides which
-tools to call, and an instruction to ask first is not enforcement. A blind user
-cannot see a wrong action happen, and speech input is error-prone
-\citep{AzenkotLee2013}. One participant said a voice tool ``just goes ahead and
-does whatever task it thinks you mean'' (Interview Report, Finding~12; hazard
-H5-a). The check therefore runs in our code around each tool, not in the
-model's instructions. \emph{Success:}
-nothing is sent or added to the calendar until the user confirms its details.
+tools to call, and instructing it to to ask first does not guarentee that it will.
+This matters more for blind users, who cannot see a wrong action happen, and because speech 
+input is often misheard \citep{AzenkotLee2013}. In the user interviews, one participant 
+said a voice tool ``just goes ahead and does whatever task it thinks you mean'' 
+(Interview Report, Finding~12). The check therefore runs in our code around each tool, 
+not only in the model's instructions. 
+
+\emph{Success:} The mock email and calendar events
+are not sent or created until the user confirms the details.
+
 \emph{If not overcome:} The system is limited to reading and
-drafting and does not have any write or create permissions.
+drafting and has no permissions to send, create, or change anything.
 
 \paragraph{Risk 3: The user may not be able to stop and continue.} The agent
 works through several steps on its own, and a user who cannot see the screen can
 only intervene by voice. In the voice framework, speaking over the agent interrupts 
-its speech, but a tool that is already running carries on until it finishes
-(\href{https://docs.livekit.io/agents/logic/tools/definition/}{LiveKit Function
-Tools documentation}). To remain in control of the 
-system in the event of an unwanted or unexpected action, the user must be able to give 
-a stop command that shuts it down and is not interpretted as conversation. Subsequently, 
-the user should be able to continue the task from its stopped postion without repeating 
-finished steps or losing what the agent had already found. \emph{Success:} after
-``stop working'', nothing new happens until ``continue'', and the task then
-carries on where it left off. \emph{If not overcome:} If the stop fails, require the system to ask for permission
+its speech, but a tool that is already running carries on until it finishes. 
+To remain in control of the system in the event of an unwanted or unexpected action, 
+the user must be able to give a stop command that halts further work and is not interpreted 
+as conversation. Subsequently, the user should be able to continue the task from its 
+stopped position without repeating finished steps or losing what the agent had already found. 
+
+\emph{Success:} In Task B, after ``stop working'', nothing new happens until ``continue'', 
+and then the task then carries on where it left off. 
+
+\emph{If not overcome:} If the stop fails, require the system to ask for permission
 from the user before every action. If the continue fails, simply restart the task. 
 
-\paragraph{Demonstration.} Two tasks run on a test account with made-up email and
-calendar data. The presenter speaks every instruction and does not look at the
-screen.
+\paragraph{Demonstration.} Two different tasks using mocked email data and stubs where
+applicable. The presenter speaks every instruction and should not rely on the device screen.
 \begin{itemize}
 \item \textbf{Task A, email (Risks 1 and 2):} ``Reply to Alex Chen's invitation
 and say Friday at 2 works for me.'' Alex Chen has sent two invitations, so the
-agent asks which one. It reads the reply back, the user changes Friday to
-Monday, and the agent reads the new version back. The reply is sent only after
-the user says yes, and the agent confirms it is in the Sent folder.
-\item \textbf{Task B, website (Risks 1, 2 and 3):} The user asks to find the lastest
-conference on a website chosen in advance, say when and what the conference is, 
-and add an event to their calendar for that date. 
-While the system is reading out the dates, the user says ``stop working'', then ``continue''. 
-The system stops, and then continues and adds the event to the calendar only after
-the user approves its details.
+agent asks which one. The user responds that it is the design review email.
+The system reads the reply back, and it is sent only after the user confirms the send.
+\item \textbf{Task B, website (Risks 1, 2 and 3):} The user asks to find the latest
+conference on the \href{https://www.python.org/events/}(Python events page),0 
+say when and what the conference is, and add an event to their calendar for that date. 
+While the system is searching the website, the user says ``stop working'', 
+followed up by ``continue''. The system stops, and then continues and 
+adds the event to the calendar only after the user approves its details.
 \end{itemize}
-
-\paragraph{Not addressed by the POC.} Usability for blind users (tested with
-participants, Section~\ref{sec:evaluation}), the accuracy of what the agent
-reports, browser actions beyond reading, and speech interruption, cancellation,
-the stop key, VoiceOver, reconnection and cost. Table~\ref{tab:dev-risks} gives
-the evidence each needs.
-
-\subsection{Control semantics}
-These semantics describe the intended product. The POC demonstrates two parts
-of them: the approval rules (Risk~2) and a spoken pause and resume (Risk~3),
-including the separate acknowledgment and pause confirmation, blocking new
-actions while paused, and resuming only on a clear request. Speech interruption,
-cancellation, the stop key and reconnection are tested after the POC.
-
-Ordinary speech interruption stops spoken output while the underlying task
-continues. An explicit ``stop working'' command or the stop key requests a pause,
-preserving task context for later resumption. An explicit request to cancel or
-abandon the task ends it. The interface first acknowledges the work-stop request,
-then separately confirms the pause once new task actions are blocked and context
-is preserved.
-The system requests interruption of ongoing work where safe and supported;
-an operation already submitted may still settle. While paused, checks may only
-reconcile earlier actions, not advance the task. Feedback distinguishes completed,
-unfinished, and uncertain work. Resumption requires a clear user request and a
-check of relevant state. Pausing withdraws unused approvals; remaining consequential
-actions require fresh approval. Cancellation ends the task without undoing earlier
-actions. Unknown outcomes must be reported and reconciled before retrying.
-
-Disconnection pauses new actions unless the user previously authorized background
-continuation for that task. Reconnection presents current state and pending
-decisions; it must not duplicate a send or other consequential action. Navigation
-and preparation can proceed autonomously, but sending, purchasing, submitting,
-and consequential account/file changes require specific approval. If the action
-or its relevant details change, the previous approval does not apply.
-
-Logs correlate task, action, approval, stop, cancellation, and connection
-events without retaining sensitive payloads.
-The team must verify cancellation through the agent framework and downstream worker;
-account and browser actions may have different cancellation behavior.
 
 \subsection{Later evaluation and provisional targets}\label{sec:evaluation}
 The following participant study and performance targets guide subsequent
@@ -289,10 +264,9 @@ achieved and verified without researcher task assistance. Report numerator,
 denominator, task categories, failures, and any assistance separately.
 \item Stop acknowledgment within two seconds, measured from the end of a
 recognized explicit stop utterance to audible acknowledgment. Record recognition
-failures separately and measure execution-stop confirmation latency independently;
-no two-second execution-cancellation guarantee is claimed.
-\item Approval before every tested consequential action, checked against action
-and approval traces, including attempts that should be blocked.
+failures separately and measure execution-stop confirmation latency independently.
+The two-second limit covers only the spoken acknowledgment, not the time taken
+for the action itself to stop.
 \item Assess whether users can identify completion or a blocker and correct a
 seeded misunderstanding. Record errors, clarification turns, time, perceived
 control, and useful versus excessive spoken feedback.
@@ -302,8 +276,9 @@ The team has recruited multiple stakeholders with varying levels of experience w
 voice-based tooling for repeated discovery and evaluation. The protocol,
 consent, and institutional research requirements must be resolved before sessions.
 
-Before the main evaluation, freeze task definitions, outcome checks, allowed
-assistance, and exclusions. Report all attempted tasks and explain invalidated
+Before the main evaluation begins, the team will fix the tasks, how success is
+judged, how much help participants may receive, and which results will be
+excluded. Report all attempted tasks and explain invalidated
 trials. Compare participants' usual screen-reader workflow with the assistant
 where feasible, varying order to reduce learning effects. Technical POC results 
 and participant results will be reported separately.
