@@ -19,9 +19,10 @@ from livekit.agents import AgentServer, AgentSession, JobContext, cli
 from livekit.agents.voice import room_io
 
 from poc import settings
-from poc.accounts import demo_calendar, demo_inbox
+from poc.accounts import Calendar, Inbox, demo_calendar, demo_inbox
 from poc.ai import make_assistant, model
 from poc.log import EventLog
+from poc.real_accounts import RealCalendar, RealInbox, connect
 from poc.supervisor import Supervisor
 from poc.tools import Tools
 from poc.web import read_website
@@ -49,9 +50,16 @@ async def entrypoint(ctx: JobContext) -> None:
         session.generate_reply(instructions=note)
 
     sup = Supervisor(say, lambda: session.interrupt(), carry_on, log)
+    inbox: Inbox | RealInbox = demo_inbox()
+    calendar: Calendar | RealCalendar = demo_calendar()
+    if s.real_accounts:
+        apps, inbox, calendar = connect(s.composio_api_key, s.composio_user_id)
+        # Second check behind the gate: Composio only sends or creates while an approved
+        # write is in progress.
+        apps.allow_write = lambda: tools.writing is not None and not tools.writing.done()
     tools = Tools(
-        demo_inbox(),
-        demo_calendar(),
+        inbox,
+        calendar,
         functools.partial(read_website, real=s.real_websites, model=s.model, delay=s.read_delay),
         sup.gate,
         lambda: sup.task,

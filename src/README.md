@@ -50,3 +50,22 @@ The web page and the voice worker run side by side and meet in a LiveKit room.
    ```sh
    npm run dev
    ```
+
+### With real Gmail and Google Calendar
+
+Use a test Google account, not a personal one: the demo really sends email and adds events.
+
+1. In `src/.env.local`, set `REAL_ACCOUNTS=1` and `COMPOSIO_API_KEY` (a Composio project key, starting with `ak_`).
+2. Connect the account once. This opens a Google sign-in for Gmail and for Calendar, then checks it can read the inbox:
+
+   ```sh
+   uv run --extra accounts --env-file .env.local python -m poc.real_accounts
+   ```
+
+3. Start the voice worker with the extras it now needs (add `REAL_WEBSITES=1` to `.env.local` for real websites):
+
+   ```sh
+   uv run --extra voice --extra accounts --extra browser --env-file .env.local python -m poc.voice dev
+   ```
+
+Sends and new events still wait for the user's yes. As a second check, Composio refuses a send or create unless an approved one is in progress.
