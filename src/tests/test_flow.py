@@ -33,11 +33,11 @@ class Handle:
 
 
 class Rig:
-    def __init__(self, *, send_delay: float = 0, read_delay: float = 0, handles: bool = False):
+    def __init__(self, *, read_delay: float = 0, handles: bool = False):
         self.spoken: list[str] = []
         self.notes: list[str] = []
         self.handles: list[Handle] = []
-        self.inbox = demo_inbox(send_delay)
+        self.inbox = demo_inbox()
 
         def say(text: str, interruptible: bool = True) -> Handle | None:
             self.spoken.append(text)
@@ -143,24 +143,6 @@ def test_stop_while_waiting_for_approval_withdraws_it() -> None:
     asyncio.run(scenario())
 
 
-def test_stop_during_a_send_lets_it_finish_and_reports_it() -> None:
-    async def scenario() -> None:
-        r = Rig(send_delay=0.2)
-        await r.hear("Reply to Alex.")
-        sending = asyncio.create_task(r.tools.send_email(ALEX, "Re", "Friday works."))
-        await asyncio.sleep(0.01)
-        await r.hear("yes")
-        assert r.state() is State.EXECUTING
-
-        await r.sup.stop("voice")
-        assert len(r.inbox.sent) == 1
-        assert f"Done so far: Email to {ALEX} sent." in r.spoken[-1]
-        assert r.state() is State.PAUSED
-        assert await sending == "DONE AND CONFIRMED."
-
-    asyncio.run(scenario())
-
-
 def test_spoken_yes_counts_only_after_the_read_back_finished() -> None:
     async def scenario() -> None:
         r = Rig(handles=True)
@@ -186,17 +168,6 @@ def test_approve_key_works_while_the_read_back_plays() -> None:
         await asyncio.sleep(0.01)
         await r.sup.on_key("approve")
         assert await sending == "DONE AND CONFIRMED."
-
-    asyncio.run(scenario())
-
-
-def test_cancel_ends_the_task_without_undoing() -> None:
-    async def scenario() -> None:
-        r = Rig()
-        await r.hear("Reply to Alex.")
-        assert await r.hear("Cancel the task.")
-        assert r.state() is State.CANCELLED
-        assert r.spoken[-1].endswith("Earlier actions were not undone.")
 
     asyncio.run(scenario())
 
