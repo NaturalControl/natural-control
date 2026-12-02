@@ -23,3 +23,17 @@ from poc.commands import Command, classify
 )
 def test_classify(text: str, expected: Command) -> None:
     assert classify(text) is expected
+
+
+@pytest.mark.parametrize(
+    "text", ["End session.", "end the session", "Goodbye.", "Bye!", "Hang up.", "Um, end session"]
+)
+def test_ending_the_session_is_a_control_word(text: str) -> None:
+    assert classify(text) is Command.END
+
+
+@pytest.mark.parametrize(
+    "text", ["Say goodbye to Alex in the email.", "When does the session end?", "bye for now Alex"]
+)
+def test_a_sentence_that_only_mentions_ending_is_not_an_end(text: str) -> None:
+    assert classify(text) is not Command.END

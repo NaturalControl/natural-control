@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from poc.commands import Command, classify
@@ -48,6 +48,8 @@ class Supervisor:
         self.gate = Gate(self._say_readback)
         self.task: Task | None = None
         self.tools: Any = None  # agent.Tools, set once built; used to wait for a send
+        # Set by the voice module: says the goodbye, then closes the room (and the mic).
+        self.end_session: Callable[[str], Awaitable[None]] | None = None
         self._readback_heard = True
         self._fast_stop_at = float("-inf")
 
@@ -62,6 +64,9 @@ class Supervisor:
     async def on_sentence(self, text: str) -> bool:
         """A finished sentence. True if handled here; False to pass it on to the AI."""
         command = classify(text)
+        if command is Command.END:
+            await self.end()
+            return True
         if command is Command.STOP:
             if time.monotonic() - self._fast_stop_at > 6:  # not the end of a stop already handled
                 await self.stop("voice")
@@ -98,6 +103,27 @@ class Supervisor:
         if self.task is not None and self.task.state is State.WORKING and not self._busy():
             self.task.move(State.DONE)
             self._write("task_done")
+
+    async def end(self) -> None:
+        """End the session by voice, with no AI involved. Nothing new starts, a waiting
+        approval is dropped, and a send already going through is allowed to finish."""
+        task = self.task
+        settled = True
+        if task is not None and task.running:
+            task.move(State.PAUSING)
+            self._interrupt()
+            self.gate.withdraw()
+            settled = await self._settle()
+            task.move(State.PAUSED)
+        self._write("session_ended")
+        goodbye = "Ending the session."
+        if not settled:
+            goodbye += " A send was still going through."
+        goodbye += " Goodbye."
+        if self.end_session is not None:
+            await self.end_session(goodbye)
+        else:
+            self.say(goodbye)
 
     def _answer(self, text: str) -> None:
         """Pass a reply to the waiting action. A no is acknowledged here, in code: a spoken

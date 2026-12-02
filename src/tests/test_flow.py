@@ -284,3 +284,26 @@ def test_continue_tells_the_ai_not_to_start_over() -> None:
         assert "Nothing has been sent or changed." in note
 
     asyncio.run(scenario())
+
+
+def test_ending_the_session_by_voice_drops_a_waiting_approval_and_closes() -> None:
+    """ "End session" is handled in code: nothing waiting is sent, then the room is closed."""
+
+    async def scenario() -> None:
+        r = Rig()
+        closed: list[str] = []
+
+        async def end_session(goodbye: str) -> None:
+            closed.append(goodbye)
+
+        r.sup.end_session = end_session
+        await r.hear("Reply to Alex.")
+        sending = asyncio.create_task(r.tools.send_email(ALEX, "Re", "Friday works."))
+        await asyncio.sleep(0.01)
+        assert await r.hear("End session.")
+        assert await sending == PAUSED
+        assert await r.hear("yes")  # nothing is waiting any more
+        assert r.inbox.sent == []
+        assert closed == ["Ending the session. Goodbye."]
+
+    asyncio.run(scenario())

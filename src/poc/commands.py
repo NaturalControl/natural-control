@@ -1,4 +1,4 @@
-"""Control words: stop, continue, yes and no.
+"""Control words: stop, continue, end the session, yes and no.
 
 Matched as plain text, with no AI involved, so a stop can't be slowed down or argued with
 (FR3), and a yes is always an explicit answer (FR9). Anything else is OTHER: a request, an
@@ -14,6 +14,7 @@ from enum import Enum
 class Command(Enum):
     STOP = "stop"
     CONTINUE = "continue"
+    END = "end"  # end the session
     YES = "yes"
     NO = "no"
     OTHER = "other"
@@ -22,6 +23,19 @@ class Command(Enum):
 PHRASES = {
     Command.STOP: {"stop", "stop working", "stop the task", "pause", "wait", "hold on"},
     Command.CONTINUE: {"continue", "resume", "carry on", "keep going", "go on"},
+    # The whole sentence must be one of these, so "say goodbye to Alex" is not an end.
+    Command.END: {
+        "end session",
+        "end the session",
+        "close the session",
+        "stop the session",
+        "end call",
+        "end the call",
+        "hang up",
+        "goodbye",
+        "good bye",
+        "bye",
+    },
     Command.NO: {"no", "nope", "no thanks", "don't", "do not", "don't send it", "not yet"},
 }
 

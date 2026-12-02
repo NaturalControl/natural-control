@@ -84,6 +84,14 @@ async def entrypoint(ctx: JobContext) -> None:
         sup.say,
     )
     sup.tools = tools
+
+    async def end_session(goodbye: str) -> None:
+        """Say goodbye, then close the room: the web client disconnects and its mic stops."""
+        handle = session.say(goodbye, allow_interruptions=False, add_to_chat_ctx=False)
+        await handle.wait_for_playout()
+        await ctx.delete_room()
+
+    sup.end_session = end_session
     tools.carry_on = carry_on
 
     @session.on("metrics_collected")
