@@ -136,10 +136,12 @@ async def entrypoint(ctx: JobContext) -> None:
 
 
 async def watch(room: rtc.Room, session: AgentSession[None], sup: Supervisor, tools: Tools) -> None:
-    """Every 0.1 s: show the task state in the web client (the `task_state` attribute), mark
-    the task finished once the AI, the tools and the speech have been quiet for 2 s, and say
-    "Still working on it." during a long tool call."""
-    shown, quiet_since, working_since, told_at = "", 0.0, 0.0, 0.0
+    """Every 0.1 s: show the task state and any action waiting for approval in the web client
+    (the `task_state` and `approval` attributes), mark the task finished once the AI, the
+    tools and the speech have been quiet for 2 s, and say "Still working on it." during a
+    long tool call."""
+    shown: tuple[str, str] = ("", "")
+    quiet_since, working_since, told_at = 0.0, 0.0, 0.0
     while True:
         busy = (
             tools.calls > 0
@@ -168,9 +170,11 @@ async def watch(room: rtc.Room, session: AgentSession[None], sup: Supervisor, to
         else:
             working_since = told_at = 0.0
         state = sup.task.state.value if sup.task is not None else ""
-        if state != shown:
-            shown = state
-            await room.local_participant.set_attributes({"task_state": state})
+        # The exact details waiting for a yes, so the page can show them beside the buttons.
+        approval = sup.gate.pending.readback if sup.gate.pending is not None else ""
+        if (state, approval) != shown:
+            shown = (state, approval)
+            await room.local_participant.set_attributes({"task_state": state, "approval": approval})
         await asyncio.sleep(0.1)
 
 
