@@ -268,3 +268,19 @@ def test_a_change_reaches_the_ai_even_if_its_turn_was_cancelled() -> None:
         assert "Change Friday to Monday." in r.notes[-1]  # passed to the AI to act on
 
     asyncio.run(scenario())
+
+
+def test_continue_tells_the_ai_not_to_start_over() -> None:
+    """After a stop mid-answer, continue must not redo the reading or repeat what was said."""
+
+    async def scenario() -> None:
+        r = Rig()
+        await r.hear("List the next three events on python.org.")
+        await r.sup.stop("voice")
+        assert await r.hear("continue")
+        note = r.notes[-1]
+        assert "don't redo steps that finished" in note
+        assert "without repeating it" in note
+        assert "Nothing has been sent or changed." in note
+
+    asyncio.run(scenario())
