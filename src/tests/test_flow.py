@@ -60,6 +60,7 @@ class Rig:
             self.sup.say,
         )
         self.sup.tools = self.tools
+        self.tools.carry_on = self.notes.append
 
     async def hear(self, text: str) -> bool:
         handled = await self.sup.on_sentence(text)
@@ -92,7 +93,7 @@ def test_task_a_clarify_correct_approve_send() -> None:
         )
         await asyncio.sleep(0.01)
         assert await r.hear("Yes, send it.")
-        assert await second == "DONE AND CONFIRMED."
+        assert (await second).startswith("DONE AND CONFIRMED.")
         assert [e.body for e in r.inbox.sent] == ["Monday at 2 works."]
 
         r.sup.on_idle()
@@ -155,7 +156,7 @@ def test_spoken_yes_counts_only_after_the_read_back_finished() -> None:
 
         r.handles[-1].finish()  # the repeated read-back played to the end
         await r.hear("yes")
-        assert await sending == "DONE AND CONFIRMED."
+        assert (await sending).startswith("DONE AND CONFIRMED.")
 
     asyncio.run(scenario())
 
@@ -167,7 +168,7 @@ def test_approve_key_works_while_the_read_back_plays() -> None:
         sending = asyncio.create_task(r.tools.send_email(ALEX, "Re", "Friday works."))
         await asyncio.sleep(0.01)
         await r.sup.on_key("approve")
-        assert await sending == "DONE AND CONFIRMED."
+        assert (await sending).startswith("DONE AND CONFIRMED.")
 
     asyncio.run(scenario())
 
@@ -188,3 +189,121 @@ def test_event_times_are_read_back_as_spoken_words() -> None:
 
     assert spoken_time("2026-11-21T09:00") == "Saturday, November 21 at 9:00 AM"
     assert spoken_time("2026-11-21T17:00", date=False) == "5:00 PM"
+
+
+def test_yes_and_no_are_answered_in_code_not_left_to_the_ai() -> None:
+    """A spoken reply can interrupt the AI's turn, and LiveKit then drops the AI's answer, so
+    the outcome of an approval is said by the system itself."""
+
+    async def scenario() -> None:
+        r = Rig()
+        await r.hear("Reply to Alex.")
+        declined = asyncio.create_task(r.tools.send_email(ALEX, "Re", "Friday works."))
+        await asyncio.sleep(0.01)
+        await r.hear("no")
+        assert r.spoken[-1] == "Okay, I didn't send it."
+        assert "said no" in await declined and r.inbox.sent == []
+
+        approved = asyncio.create_task(r.tools.send_email(ALEX, "Re", "Friday works."))
+        await asyncio.sleep(0.01)
+        await r.hear("yes")
+        await approved
+        assert r.spoken[-1] == f"Email to {ALEX} sent."
+
+    asyncio.run(scenario())
+
+
+def test_yes_still_adds_and_confirms_when_livekit_cancels_the_waiting_tool() -> None:
+    """What happened by voice: the user's "Add it." interrupted the AI's turn and LiveKit
+    cancelled the tool that was waiting for the answer. The add must still finish and be
+    confirmed out loud."""
+
+    async def scenario() -> None:
+        r = Rig()
+        await r.hear("Add the workshop to my calendar.")
+        adding = asyncio.create_task(
+            r.tools.add_event("Python Camp Workshop", "2026-12-10T09:00", "2026-12-10T17:00", "")
+        )
+        await asyncio.sleep(0.01)
+        await r.sup.on_sentence("Add it.")  # the answer arrives ...
+        adding.cancel()  # ... and LiveKit cancels the interrupted turn's tool at once
+        await asyncio.sleep(0.05)
+        assert r.spoken[-1] == "Python Camp Workshop added to the calendar."
+        r.sup.on_idle()
+        assert r.state() is State.DONE
+
+    asyncio.run(scenario())
+
+
+def test_yes_still_counts_if_the_tool_was_cancelled_before_the_answer() -> None:
+    """The other order: LiveKit cancels the tool as soon as the user starts speaking, and
+    the words "yes" are recognised a moment later. The approval is still waiting for them."""
+
+    async def scenario() -> None:
+        r = Rig()
+        await r.hear("Reply to Alex.")
+        sending = asyncio.create_task(r.tools.send_email(ALEX, "Re", "Friday works."))
+        await asyncio.sleep(0.01)
+        sending.cancel()  # the user started speaking
+        await asyncio.sleep(0.01)
+        assert r.sup.gate.pending is not None  # still waiting for the answer
+        await r.hear("yes")
+        await asyncio.sleep(0.05)
+        assert [e.body for e in r.inbox.sent] == ["Friday works."]
+        assert r.spoken[-1] == f"Email to {ALEX} sent."
+
+    asyncio.run(scenario())
+
+
+def test_a_change_reaches_the_ai_even_if_its_turn_was_cancelled() -> None:
+    async def scenario() -> None:
+        r = Rig()
+        await r.hear("Reply to Alex.")
+        sending = asyncio.create_task(r.tools.send_email(ALEX, "Re", "Friday works."))
+        await asyncio.sleep(0.01)
+        sending.cancel()
+        await r.hear("Change Friday to Monday.")
+        await asyncio.sleep(0.01)
+        assert r.inbox.sent == []
+        assert "Change Friday to Monday." in r.notes[-1]  # passed to the AI to act on
+
+    asyncio.run(scenario())
+
+
+def test_continue_tells_the_ai_not_to_start_over() -> None:
+    """After a stop mid-answer, continue must not redo the reading or repeat what was said."""
+
+    async def scenario() -> None:
+        r = Rig()
+        await r.hear("List the next three events on python.org.")
+        await r.sup.stop("voice")
+        assert await r.hear("continue")
+        note = r.notes[-1]
+        assert "don't redo steps that finished" in note
+        assert "without repeating it" in note
+        assert "Nothing has been sent or changed." in note
+
+    asyncio.run(scenario())
+
+
+def test_ending_the_session_by_voice_drops_a_waiting_approval_and_closes() -> None:
+    """ "End session" is handled in code: nothing waiting is sent, then the room is closed."""
+
+    async def scenario() -> None:
+        r = Rig()
+        closed: list[str] = []
+
+        async def end_session(goodbye: str) -> None:
+            closed.append(goodbye)
+
+        r.sup.end_session = end_session
+        await r.hear("Reply to Alex.")
+        sending = asyncio.create_task(r.tools.send_email(ALEX, "Re", "Friday works."))
+        await asyncio.sleep(0.01)
+        assert await r.hear("End session.")
+        assert await sending == PAUSED
+        assert await r.hear("yes")  # nothing is waiting any more
+        assert r.inbox.sent == []
+        assert closed == ["Ending the session. Goodbye."]
+
+    asyncio.run(scenario())

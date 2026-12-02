@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from poc.commands import Command, classify
@@ -19,6 +19,18 @@ from poc.task import State, Task
 
 SETTLE_SECONDS = 5.0  # longest a pause waits for a send already in progress
 NEXT_STEP = "Say continue to carry on."
+
+
+def resume_note(task: Task) -> str:
+    """What the AI is told on continue. Saying only what was sent made it treat finished reads
+    as not done and start over; in a replay of a stop mid-answer this wording went on from
+    where the answer was cut off 10 times out of 10, against 8 for the old one."""
+    return (
+        "The user said continue. Pick the task up where it stopped, using what is already in "
+        "the conversation: don't redo steps that finished, such as reading a page. If your last "
+        "reply was cut off by the stop, the user heard only that part, so go on from where it "
+        "stopped without repeating it. Sent or changed so far: " + Supervisor._work_report(task)
+    )
 
 
 class Supervisor:
@@ -36,6 +48,8 @@ class Supervisor:
         self.gate = Gate(self._say_readback)
         self.task: Task | None = None
         self.tools: Any = None  # agent.Tools, set once built; used to wait for a send
+        # Set by the voice module: says the goodbye, then closes the room (and the mic).
+        self.end_session: Callable[[str], Awaitable[None]] | None = None
         self._readback_heard = True
         self._fast_stop_at = float("-inf")
 
@@ -50,6 +64,9 @@ class Supervisor:
     async def on_sentence(self, text: str) -> bool:
         """A finished sentence. True if handled here; False to pass it on to the AI."""
         command = classify(text)
+        if command is Command.END:
+            await self.end()
+            return True
         if command is Command.STOP:
             if time.monotonic() - self._fast_stop_at > 6:  # not the end of a stop already handled
                 await self.stop("voice")
@@ -62,7 +79,7 @@ class Supervisor:
                 self.say("Let me read it to the end first.")
                 self._say_readback(self.gate.pending.readback)
             else:
-                self.gate.answer(text)
+                self._answer(text)
             return True
         if self._paused():
             self.say("The task is paused. " + NEXT_STEP)
@@ -79,13 +96,45 @@ class Supervisor:
         elif key == "resume":
             await self.resume()
         elif key in ("approve", "decline"):
-            self.gate.answer("yes" if key == "approve" else "no")
+            self._answer("yes" if key == "approve" else "no")
 
     def on_idle(self) -> None:
         """The AI has finished its turn. A task with nothing pending is done."""
         if self.task is not None and self.task.state is State.WORKING and not self._busy():
             self.task.move(State.DONE)
             self._write("task_done")
+
+    async def end(self) -> None:
+        """End the session by voice, with no AI involved. Nothing new starts, a waiting
+        approval is dropped, and a send already going through is allowed to finish."""
+        task = self.task
+        settled = True
+        if task is not None and task.running:
+            task.move(State.PAUSING)
+            self._interrupt()
+            self.gate.withdraw()
+            settled = await self._settle()
+            task.move(State.PAUSED)
+        self._write("session_ended")
+        goodbye = "Ending the session."
+        if not settled:
+            goodbye += " A send was still going through."
+        goodbye += " Goodbye."
+        if self.end_session is not None:
+            await self.end_session(goodbye)
+        else:
+            self.say(goodbye)
+
+    def _answer(self, text: str) -> None:
+        """Pass a reply to the waiting action. A no is acknowledged here, in code: a spoken
+        reply can interrupt the AI's turn, and LiveKit then drops the AI's own answer."""
+        action = self.gate.pending
+        if self.gate.answer(text) and action is not None and classify(text) is Command.NO:
+            self.say(
+                "Okay, I didn't send it."
+                if action.kind == "send_email"
+                else "Okay, I didn't add it."
+            )
 
     # ---- stop and continue ---------------------------------------------------------
 
@@ -124,10 +173,7 @@ class Supervisor:
         self.task.move(State.WORKING)
         self._write("resumed")
         self.say("Continuing.")
-        self._carry_on(
-            "The user said continue. Pick the task up where it stopped. "
-            f"So far: {self._work_report(self.task)} Anything not listed there was not done."
-        )
+        self._carry_on(resume_note(self.task))
 
     # ---- speech ---------------------------------------------------------------------
 

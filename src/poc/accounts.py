@@ -1,8 +1,8 @@
 """Mail and calendar: a made-up inbox and calendar, held in memory.
 
-The Development Plan specifies synthetic data, so no real account is needed. A
-real service (i.e. Composio with a test Google account) would replace these two classes and
-keep the same functions.
+The Development Plan specifies synthetic data, so no real account is needed. With
+REAL_ACCOUNTS=1, `real_accounts.py` replaces these two classes with Gmail and Google Calendar
+through Composio, keeping the same functions.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ class Inbox:
     async def send(self, to: str, subject: str, body: str) -> str:
         """Send an email. Returns its id."""
         email = Email(f"sent-{next(_ids)}", to, subject, body)
-        # for the POC, simply append to the sent list instead of performing a real action (would later be hooked up to Composio)
+        # made-up inbox: record the email instead of sending it (real_accounts.py really sends)
         self.sent.append(email)
         return email.id
 

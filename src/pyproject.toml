@@ -13,9 +13,20 @@ voice = [
     "livekit-agents==1.8.10",
     "livekit-plugins-openai==1.8.10",
 ]
+# Real Gmail and Google Calendar (REAL_ACCOUNTS=1). composio 0.30.0 requires the
+# pre-release composio-client 2.0.0rc19; naming it lets uv accept that pre-release only.
+accounts = [
+    "composio==0.30.0",
+    "composio-client==2.0.0rc19",
+]
 
 [dependency-groups]
 dev = ["pytest==9.2.0", "ruff==0.17.3"]
+
+[tool.uv]
+# browser-use 0.13.14 pins typing-extensions==4.15.0 exactly; composio 0.30.0 needs >=4.16.
+# typing-extensions only adds backports, so overriding the exact pin is low risk.
+override-dependencies = ["typing-extensions==4.16.0"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
