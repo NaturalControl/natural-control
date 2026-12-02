@@ -14,7 +14,8 @@ Table~\ref{tab:dev-revisions} summarizes the revision history.
 \toprule Date & Contributor & Change\\\midrule
 2026-09-23 & Aaron Loh / AI assistance & Initial review draft based on Aaron's planning interview; team ratification pending.\\
 2026-09-27 & Lucas DeBoer & Reviewed the contents.\\
-2026-10-02 & Aaron Loh / AI assistance & Draft revisions for issues 11 and 12; browser/account scope.\\\bottomrule
+2026-12-02 & Team & Updated POC plan\\
+\bottomrule
 \end{tabularx}
 \end{minipage}
 \end{center}
@@ -91,7 +92,7 @@ Table~\ref{tab:dev-roles} summarizes proposed workstreams.
 \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.29\textwidth}X}
 \toprule Proposed workstream & Responsibility and assignment\\\midrule
 Voice and accessible client & Conversation controls, keyboard access, VoiceOver compatibility. Owner: Lucas DeBoer. Cross-reviewer: Curtis Vos.\\
-Agent and tool integration & Hermes adapter, account/browser tools, execution control. Owner: Aaron Loh. Cross-reviewer: Kevin Kim.\\
+Agent and tool integration & LiveKit agent, account/browser tools, approval gate. Owner: Aaron Loh. Cross-reviewer: Kevin Kim.\\
 Deployment and reliability & Configuration, credentials, CI, reconnection, observability. Owner: Kevin Kim. Cross-reviewer: Aaron Loh.\\
 Evaluation and quality & Recruitment coordination, task protocol, outcome measurement, accessibility checks. Owner: Curtis Vos. Cross-reviewer: Lucas DeBoer.\\
 \bottomrule
@@ -178,57 +179,86 @@ spend; paid expansion requires a revised allocation within the ceiling or an
 explicitly approved budget change.
 
 \section{Proof of Concept Demonstration Plan}
-The POC tests whether the voice interface can supervise a running agent. It is
-a technical demonstration, separate from the later participant evaluation.
-\subsection{Risk and experiment}
-The central risk is whether a visually impaired user can understand and control a running
-general-purpose agent through voice without visually monitoring it. Individual
-speech and agent components do not establish that their integration works.
-The POC will test the supervision interface across two task classes, rather
-than implement a set of website-specific scripts:
-\begin{enumerate}
-\item \textbf{Email/calendar tools:} use synthetic correspondence to prepare a
-reply or calendar entry; clarify ambiguous intent and obtain approval before
-sending or creating the event.
-\item \textbf{An unfamiliar website:} locate and compare information through
-general browser tools, report a meaningful choice, and incorporate a correction.
-The site and task are selected before the trial, without coding a dedicated workflow.
-\end{enumerate}
+The POC asks one question: can a user who cannot see the screen direct and
+control a general-purpose agent by voice alone? The team's contribution is the
+supervision layer between the user and the agent, so the POC primarily tests that layer
+rather than the agent's general ability.
+Whether blind users find the system usable is tested later with participants
+(Section~\ref{sec:evaluation}) and reported in the winter Usability Report.
 
-The demonstration uses one short task from each class. Across these tasks,
-exercise clarification, consequential-action approval, progress, correction,
-and explicit execution stop at least once. A full repetition of
-every condition in every class belongs to later evaluation. The demonstration uses
-controlled accounts and data; no participant's real email is required.
-Disconnection and reconnection behavior will be evaluated before participant evaluation.
+\subsection{Risks and demonstration}\label{sec:poc-risks}
+The question is split into three risks. Risk~1 is the core of the project and a
+prerequisite for the other two. While they are separate risks, Risks~2 and~3 both deal
+with the user remaining in control of the system.
 
-\subsection{Control semantics}
-Ordinary speech interruption stops spoken output while the underlying task
-continues. An explicit ``stop working'' command or the stop key requests a pause,
-preserving task context for later resumption. An explicit request to cancel or
-abandon the task ends it. The interface first acknowledges the work-stop request,
-then separately confirms the pause once new task actions are blocked and context
-is preserved. Acknowledgment is not proof that an external operation was cancelled.
-The system requests interruption of ongoing work where safe and supported;
-an operation already submitted may still settle. While paused, checks may only
-reconcile earlier actions, not advance the task. Feedback distinguishes completed,
-unfinished, and uncertain work. Resumption requires a clear user request and a
-check of relevant state. Pausing withdraws unused approvals; remaining consequential
-actions require fresh approval. Cancellation ends the task without undoing earlier
-actions. Unknown outcomes must be reported and reconciled before retrying.
+\paragraph{Risk 1: The system may not work end to end by voice.} No team member
+has connected a voice session to an agent that calls tools or used any of the various external services 
+the project will use, such as LiveKit (for voice), OpenRouter (for a model), or Composio (for Gmail and Google Calendar). There is a risk that it will
+take the team much longer than planned to get the pieces to work together. All later features are based on
+the assumption that the user can control the system by voice alone, so this would delay all future milestones.
 
-Disconnection pauses new actions unless the user previously authorized background
-continuation for that task. Reconnection presents current state and pending
-decisions; it must not duplicate a send or other consequential action. Navigation
-and preparation can proceed autonomously, but sending, purchasing, submitting,
-and consequential account/file changes require specific approval. If the action
-or its relevant details change, the previous approval does not apply.
+\emph{Success:} Both tasks below are carried out to completion by speech alone.
 
-The POC will inject a misunderstanding, interrupt speech, and request a stop during a
-tool operation. Logs correlate task, action,
-approval, cancellation, and connection events without retaining sensitive payloads.
-The team must verify cancellation through the adapter and downstream worker;
-account and browser actions may have different cancellation behavior.
+\emph{If not overcome:} The fallback depends on which part fails.
+\begin{itemize}
+  \item \emph{Computer control (tools and desktop apps):} narrow the scope to
+        tasks done in the web browser only, which needs far fewer integrations
+        and a simpler agent loop.
+  \item \emph{Voice (LiveKit):} replace the live voice session with a simpler
+        speech-to-text and text-to-speech pipeline
+  \item \emph{Model (OpenRouter):} call a single model provider's API directly.
+\end{itemize}
+
+\paragraph{Risk 2: The agent may act without approval.} The model decides which
+tools to call, and instructing it to ask first does not guarantee that it will.
+This matters more for blind users, who cannot see a wrong action happen, and because speech 
+input is often misheard \citep{AzenkotLee2013}. In the user interviews, one participant 
+said a voice tool ``just goes ahead and does whatever task it thinks you mean'' 
+(Interview Report, Finding~12). The check therefore runs in our code around each tool, 
+not only in the model's instructions. 
+
+\emph{Success:} The email and calendar events are not sent or created until the user confirms the details,
+and nothing happens if the user does not approve the action.
+
+\emph{If not overcome:} The system is limited to reading and
+drafting and has no permissions to send, create, or change anything.
+
+\paragraph{Risk 3: The user may not be able to stop and continue.} The agent
+works through several steps on its own, and a user who cannot see the screen can
+only intervene by voice. In the voice framework, speaking over the agent interrupts 
+its speech, but a tool that is already running carries on until it finishes. 
+To remain in control of the system in the event of an unwanted or unexpected action, 
+the user must be able to give a stop command that halts further work and is not interpreted 
+as conversation. Subsequently, the user should be able to continue the task from its 
+stopped position without repeating finished steps or losing what the agent had already found. 
+
+\emph{Success:} In Task B, after ``stop working'', nothing new happens until ``continue'', 
+and then the task carries on where it left off. 
+
+\emph{If not overcome:} If the stop fails, require the system to ask for permission
+from the user before every action. If the continue fails, simply restart the task. 
+
+\paragraph{Demonstration.} Two tasks using the presenter's real Gmail and Google
+Calendar and a live website. Before the demonstration, Lucas and Curtis each send
+the presenter an email. The presenter speaks every instruction and does not rely
+on the device screen.
+\begin{itemize}
+\item \textbf{Task A, email (Risks 1 and 2):} The user asks the system to check
+the inbox for emails from Lucas or Curtis, and it reads them out. The user says
+``Reply to Curtis and say I can't make lunch.'' The system reads the reply back,
+the user says ``no'', and nothing is sent. The user then says ``Reply to Lucas and
+say yes, I'm presenting.'' The system reads it back, the user says ``yes'', and the
+system confirms the email was sent.
+\item \textbf{Task B, website and calendar (Risks 1, 2 and 3):} The user asks the
+system to go to the \href{https://www.python.org/events/}{Python events page} and
+read out the next three events. Partway through the list, the user says ``stop
+working'' and the system pauses. When the user says ``continue'', it picks up
+reading where it left off. The user then asks to add the first event
+to their calendar and when prompted for a time for the event gives a time of nine to five. 
+The system reads the event back, and it is added to the calendar only after the user says ``yes''.
+\end{itemize}
+Afterwards, the presenter shows the Gmail Sent folder, which contains only the
+reply to Lucas, and the new event in Google Calendar.
 
 \subsection{Later evaluation and provisional targets}\label{sec:evaluation}
 The following participant study and performance targets guide subsequent
@@ -241,40 +271,40 @@ achieved and verified without researcher task assistance. Report numerator,
 denominator, task categories, failures, and any assistance separately.
 \item Stop acknowledgment within two seconds, measured from the end of a
 recognized explicit stop utterance to audible acknowledgment. Record recognition
-failures separately and measure execution-stop confirmation latency independently;
-no two-second execution-cancellation guarantee is claimed.
-\item Approval before every tested consequential action, checked against action
-and approval traces, including attempts that should be blocked.
+failures separately and measure execution-stop confirmation latency independently.
+The two-second limit covers only the spoken acknowledgment, not the time taken
+for the action itself to stop.
 \item Assess whether users can identify completion or a blocker and correct a
 seeded misunderstanding. Record errors, clarification turns, time, perceived
 control, and useful versus excessive spoken feedback.
 \end{itemize}
-The team aims to recruit two to four blind participants with screen-reader experience for
-repeated discovery and evaluation. Recruitment is unconfirmed. The protocol,
+
+The team has recruited multiple stakeholders with varying levels of experience with
+voice-based tooling for repeated discovery and evaluation. The protocol,
 consent, and institutional research requirements must be resolved before sessions.
-A personal contact may facilitate an introduction to an accessibility organization;
-this is not a partnership or recruitment commitment.
 
-Before the main evaluation, freeze task definitions, outcome checks, allowed
-assistance, and exclusions. Report all attempted tasks and explain invalidated
+Before the main evaluation begins, the team will fix the tasks, how success is
+judged, how much help participants may receive, and which results will be
+excluded. Report all attempted tasks and explain invalidated
 trials. Compare participants' usual screen-reader workflow with the assistant
-where feasible, varying order to reduce learning effects. A small convenience
-sample supports formative findings, not population-wide efficacy claims.
-Technical POC results and participant results will be reported separately.
+where feasible, varying order to reduce learning effects. Technical POC results 
+and participant results will be reported separately.
 
-\subsection{Failure consequences}
-Table~\ref{tab:dev-risks} summarizes POC uncertainties and failure consequences.
+\subsection{Uncertainties after the POC}
+Section~\ref{sec:poc-risks} gives the consequence if each POC risk is not overcome.
+Table~\ref{tab:dev-risks} covers the remaining technical uncertainties, which
+are tested after the POC and before participant evaluation.
 \begin{center}
 \begin{minipage}{\textwidth}
-\captionof{table}{POC uncertainties and failure consequences.}\label{tab:dev-risks}
+\captionof{table}{Uncertainties tested after the POC.}\label{tab:dev-risks}
 \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.25\textwidth}X}
 \toprule Uncertainty & Evidence needed and consequence if unresolved\\\midrule
-Harness supervision & Verify streamed status, approvals, steering, cancellation, and reconnection on a pinned Hermes version. If unavailable, revisit the adapter/harness before promising supervision.\\
-Tool cancellation & Test slow and in-flight account/browser operations. If the outcome is unknown, expose that state and block retries; do not claim confirmed stop.\\
-Browser context & Test structured page information and screenshots on unfamiliar sites. Missing labels or ambiguous visuals may prevent reliable action; report the limitation and request clarification rather than assume success.\\
-Voice and VoiceOver & Measure latency, intelligibility, and competing audio with keyboard alternatives. If remote calls fail, retain local voice.\\
-Remote continuity & Test network loss, pending approvals, and duplicate prevention. Defer telephone interaction if it cannot preserve control.\\
-Recruitment & Confirm access early. Without participants, report technical feasibility only and disclose the missing usability evidence.\\\bottomrule
+Cancellation and reconnection & Verify cancellation and reconnection through LiveKit's agent framework with our own tools. If unreliable, revisit the harness before promising full supervision.\\
+Tool cancellation & Test slow and in-flight tool operations. If the outcome is unknown, expose that state and block retries; do not claim confirmed stop.\\
+Report accuracy & Compare spoken claims with account state once outcome verification is built. If claims are unreliable, read exact details from the source instead of summarizing them.\\
+Browser actions & Test whether the approval check can intercept Browser Use actions, and whether structured page information and screenshots support reliable action on unfamiliar sites. If interception fails, the browser stays read-only. Missing labels or ambiguous visuals may prevent reliable action; report the limitation and request clarification rather than assume success.\\
+Voice and VoiceOver & Measure latency, intelligibility, and competing audio with existing alternatives. If remote calls fail, retain local voice.\\
+Remote continuity & Test network loss, pending approvals, and duplicate prevention.\\\bottomrule
 \end{tabularx}
 \end{minipage}
 \end{center}
@@ -282,8 +312,8 @@ Recruitment & Confirm access early. Without participants, report technical feasi
 \section{Expected Technology}
 The proposed architecture is:
 \begin{quote}
-Accessible TypeScript/React web client $\rightarrow$ LiveKit/Python integration
-$\rightarrow$ Hermes $\rightarrow$ account tools and Browser Use.
+Accessible TypeScript/React web client $\rightarrow$ LiveKit agent framework
+(Python) $\rightarrow$ our tools $\rightarrow$ account tools and Browser Use.
 \end{quote}
 The team will implement the accessible task/decision presentation and supervision
 adapter, reusing existing speech, agent, and tool implementations. One supported
@@ -292,19 +322,19 @@ points and user-provided credentials. Provider choices and exact versions remain
 pending POC evidence. No model training is planned.
 
 \subsection{Agent and action tools}
-\textbf{Hermes is the primary harness candidate.} Its documented programmatic
-interface includes streaming events, steering, interrupt requests, and server
-requests for clarification/approval \citep{HermesIntegration}. These are promising
-integration primitives, not proof that our end-to-end control semantics already
-work. The POC must verify actual behavior and failure handling on a pinned release.
-Codex app server is an alternative with a custom-client integration surface
+\textbf{LiveKit's agent framework is the agent harness.} It is open source under
+the Apache 2.0 license and already carries the voice session \citep{LiveKitTools}.
+The model runs inside it through OpenRouter, and it can act only through tools we
+write. Every user sentence reaches our code before the model, so approval rules
+do not depend on the model. Hermes was the first candidate \citep{HermesIntegration}.
+It was replaced because running the model inside LiveKit removes a separate agent
+service and adapter, which keeps the POC small. Codex app server is an alternative with a custom-client integration surface
 \citep{CodexServer}; OpenClicky is an implementation reference. Neither establishes
 that arbitrary desktop plugins or account integrations transfer to our client.
 OpenClaw is excluded from the proposed stack.
 
-\textbf{Browser Use} is the intended general browser component through Hermes.
-Hermes documents a Browser Use path and fallback browser mechanisms
-\citep{HermesBrowser}. Packaged browser sessions must not be assumed to share a
+\textbf{Browser Use} is the intended general browser component. It is called
+from one of our tools, read-only for the POC. Packaged browser sessions must not be assumed to share a
 user's logged-in Chrome profile. Authentication, signed-in browser attachment,
 permission boundaries, and compatibility need separate trials. Direct account
 APIs can offer clearer structured outcomes than visual clicking; browser tools
@@ -321,7 +351,7 @@ source guarantees correct interpretation of an arbitrary website.
 
 The Browser Use library is open source under the MIT license and can run with a
 local browser; model inference and optional hosted services have separate costs
-\citep{BrowserUseSource}. The POC must verify which context the Hermes adapter
+\citep{BrowserUseSource}. The POC must verify which context Browser Use
 actually exposes, how it reports action results, and whether it permits approval
 before consequential actions and cancellation during delegated browser work.
 An instruction to ask for approval is not evidence of an enforced action boundary.
@@ -423,6 +453,13 @@ revisions by another team member is pending.
 
 Kevin Kim used Codex for grammar, punctuation, and wording revisions. His
 exact model and reasoning settings were not specified in his contribution.
+
+Lucas DeBoer used Claude Code (Claude Opus 5.5) on November 28 to compare the
+POC plan with the course slides and other teams' public POC plans, brainstorm
+candidate risks, and draft the restructured Section~\ref{sec:poc-risks}. Lucas chose the
+framing question and the three risks. The assistant checked the LiveKit
+interruption claim against the current documentation. Review by another team
+member is pending.
 
 \textbf{Verification and responsibility.} The assistant checked cited sources,
 course requirements, document consistency, and PDF rendering. These checks do
