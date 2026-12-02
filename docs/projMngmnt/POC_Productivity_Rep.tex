@@ -46,21 +46,27 @@ user needs a stop command that is not treated as conversation, and a way to
 continue without repeating finished steps.
 \end{enumerate}
 
-\textbf{What we will demonstrate.} Two tasks on a test account with made-up email
-and calendar data. The presenter speaks every instruction and does not look at
-the screen.
+\textbf{What we will demonstrate.} Two tasks using the presenter's real Gmail
+and Google Calendar and a live website. Before the demonstration, Lucas and
+Curtis each send the presenter an email. The presenter speaks every instruction
+and does not look at the screen.
 \begin{itemize}
-\item \textbf{Task A, email (Risks 1 and 2):} ``Reply to Alex Chen's invitation
-and say Friday at 2 works for me.'' Alex Chen has sent two invitations, so the
-agent asks which one. It reads the reply back, the user changes Friday to
-Monday, and the agent reads the new version back. The reply is sent only after
-the user says yes, and the agent confirms it is in the Sent folder.
-\item \textbf{Task B, website (Risks 1, 2 and 3):} the user asks the agent to
-find the latest conference on a website chosen in advance, say when and what it
-is, and add it to their calendar. While the agent is reading out the dates, the
-user says ``stop working'', then ``continue''. The agent stops, then continues,
-and adds the event to the calendar only after the user approves its details.
+\item \textbf{Task A, email (Risks 1 and 2):} the user asks the agent to check
+the inbox for emails from Lucas or Curtis, and it reads them out. The user says
+``Reply to Curtis and say I can't make lunch.'' The agent reads the reply back,
+the user says ``no'', and nothing is sent. The user then says ``Reply to Lucas
+and say yes, I'm presenting.'' The agent reads it back, the user says ``yes'',
+and the agent confirms the email was sent.
+\item \textbf{Task B, website and calendar (Risks 1, 2 and 3):} the user asks
+the agent to go to the \href{https://www.python.org/events/}{Python events page}
+and read out the next three events. Partway through the list, the user says
+``stop working'' and the agent pauses. When the user says ``continue'', it picks
+up reading where it left off. The user then asks to add the first event to their
+calendar, and when prompted for a time gives nine to five. The agent reads the
+event back, and adds it to the calendar only after the user says ``yes''.
 \end{itemize}
+Afterwards, the presenter shows the Gmail Sent folder, which contains only the
+reply to Lucas, and the new event in Google Calendar.
 
 \textbf{How we will judge it.}
 \begin{enumerate}
