@@ -4,42 +4,52 @@ import { Room, RoomEvent, Track } from "livekit-client";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import {
+  AGENT_STATE_ATTRIBUTE,
+  APPROVAL_ATTRIBUTE,
+  COMMAND_SENT,
   CONTROL_TOPIC,
+  type Connection,
   type ControlCommand,
+  type Problem,
   TASK_STATE_ATTRIBUTE,
-  describeTaskState,
+  approvalView,
   encodeCommand,
+  headline,
   isStopShortcut,
+  taskControls,
 } from "@/lib/controls";
 import type { SessionToken } from "@/lib/token";
 
-type Status = "idle" | "connecting" | "connected" | "error";
 type Line = { id: number; who: "You" | "Natural Control"; text: string };
-
-const STATUS_TEXT: Record<Status, string> = {
-  idle: "Not connected.",
-  connecting: "Connecting.",
-  connected: "Connected. Speak to start a task.",
-  error: "Could not connect. Try again.",
-};
 
 const TRANSCRIPTION_TOPIC = "lk.transcription";
 const TYPED_TEXT_TOPIC = "lk.chat";
+const AGENT_JOIN_SECONDS = 15; // after this with no assistant in the room, say so
 
 /**
- * Session controls: start and end the voice session, stop, resume, cancel, approve and
- * decline from the keyboard (NFR1), and type a request when speech is not working.
+ * The page the user runs a voice session from. It shows one thing at a time: what is
+ * happening now, the controls that apply now, and, while something waits for a yes, the
+ * exact email or event with buttons to answer.
  *
- * Status changes are announced politely; stop confirmations assertively, because the user
- * needs to know at once that the stop was sent (FR.Sa.5). The conversation list is not a
- * live region: the system already speaks every line, and a screen reader repeating it
+ * The status line is a polite live region; button confirmations are assertive, because the
+ * user needs to know at once that a stop was sent (FR.Sa.5). The conversation is not a
+ * live region: the assistant already speaks every line, and a screen reader repeating it
  * would talk over the voice.
  */
 export function SessionControls() {
   const roomRef = useRef<Room | null>(null);
   const nextLine = useRef(0);
-  const [status, setStatus] = useState<Status>("idle");
+  const agentTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const conversationRef = useRef<HTMLDivElement | null>(null);
+  const approvalHeading = useRef<HTMLHeadingElement | null>(null);
+  const typedInput = useRef<HTMLInputElement | null>(null);
+
+  const [connection, setConnection] = useState<Connection>("idle");
+  const [problem, setProblem] = useState<Problem | undefined>();
+  const [agentState, setAgentState] = useState<string | undefined>();
   const [taskState, setTaskState] = useState<string | undefined>();
+  const [approval, setApproval] = useState("");
+  const [muted, setMuted] = useState(false);
   const [urgent, setUrgent] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [typed, setTyped] = useState("");
@@ -51,27 +61,43 @@ export function SessionControls() {
       reliable: true,
       topic: CONTROL_TOPIC,
     });
-    setUrgent(`${command[0].toUpperCase()}${command.slice(1)} sent.`);
+    setUrgent(COMMAND_SENT[command]);
   }, []);
 
   const start = useCallback(async () => {
-    setStatus("connecting");
+    setConnection("connecting");
+    setProblem(undefined);
+    setUrgent("");
+    const room = new Room();
     try {
       const response = await fetch("/api/token", { method: "POST" });
       if (!response.ok) throw new Error(`token request failed: ${response.status}`);
       const { serverUrl, participantToken } = (await response.json()) as SessionToken;
 
-      const room = new Room();
+      const agentJoined = () => {
+        if (agentTimer.current) clearTimeout(agentTimer.current);
+        setProblem((current) => (current === "no-agent" ? undefined : current));
+      };
       room.on(RoomEvent.TrackSubscribed, (track) => {
         if (track.kind === Track.Kind.Audio) document.body.appendChild(track.attach());
       });
+      room.on(RoomEvent.ParticipantConnected, (participant) => {
+        if (participant.isAgent) agentJoined();
+      });
       room.on(RoomEvent.ParticipantAttributesChanged, (changed) => {
-        if (TASK_STATE_ATTRIBUTE in changed) setTaskState(changed[TASK_STATE_ATTRIBUTE]);
+        if (TASK_STATE_ATTRIBUTE in changed) setTaskState(changed[TASK_STATE_ATTRIBUTE] || undefined);
+        if (APPROVAL_ATTRIBUTE in changed) setApproval(changed[APPROVAL_ATTRIBUTE] ?? "");
+        if (AGENT_STATE_ATTRIBUTE in changed) setAgentState(changed[AGENT_STATE_ATTRIBUTE]);
       });
       room.on(RoomEvent.Disconnected, () => {
+        if (agentTimer.current) clearTimeout(agentTimer.current);
         roomRef.current = null;
-        setStatus("idle");
+        setConnection((current) => (current === "error" ? current : "idle"));
+        setProblem((current) => (current === "no-agent" ? undefined : current));
         setTaskState(undefined);
+        setApproval("");
+        setAgentState(undefined);
+        setMuted(false);
       });
       room.registerTextStreamHandler(TRANSCRIPTION_TOPIC, async (reader, participant) => {
         const text = (await reader.readAll()).trim();
@@ -80,18 +106,45 @@ export function SessionControls() {
         const who = participant.identity === room.localParticipant.identity ? "You" : "Natural Control";
         setLines((current) => [...current.slice(-49), { id: nextLine.current++, who, text }]);
       });
+
       await room.connect(serverUrl, participantToken);
-      await room.localParticipant.setMicrophoneEnabled(true);
+      try {
+        await room.localParticipant.setMicrophoneEnabled(true);
+      } catch (error) {
+        if (error instanceof Error && error.name === "NotAllowedError") {
+          setProblem("microphone");
+          setConnection("error");
+          await room.disconnect();
+          return;
+        }
+        throw error;
+      }
       roomRef.current = room;
-      setStatus("connected");
+      setConnection("connected");
+      if ([...room.remoteParticipants.values()].some((p) => p.isAgent)) {
+        agentJoined();
+      } else {
+        agentTimer.current = setTimeout(() => setProblem("no-agent"), AGENT_JOIN_SECONDS * 1000);
+      }
     } catch {
-      setStatus("error");
+      setProblem("connect");
+      setConnection("error");
+      await room.disconnect();
     }
   }, []);
 
   const end = useCallback(async () => {
     await roomRef.current?.disconnect();
   }, []);
+
+  const toggleMute = useCallback(async () => {
+    const room = roomRef.current;
+    if (!room) return;
+    const next = !muted;
+    await room.localParticipant.setMicrophoneEnabled(!next);
+    setMuted(next);
+    setUrgent(next ? "Microphone off." : "Microphone on.");
+  }, [muted]);
 
   const sendTyped = useCallback(
     async (event: FormEvent) => {
@@ -106,6 +159,7 @@ export function SessionControls() {
     [typed],
   );
 
+  // Escape stops work from anywhere, even while typing: a stop must always get through.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (isStopShortcut(event)) {
@@ -117,74 +171,175 @@ export function SessionControls() {
     return () => window.removeEventListener("keydown", onKey);
   }, [send]);
 
-  useEffect(() => () => void roomRef.current?.disconnect(), []);
+  // A new approval takes the keyboard focus, unless the user is typing.
+  useEffect(() => {
+    if (approval && document.activeElement !== typedInput.current) approvalHeading.current?.focus();
+  }, [approval]);
 
-  const connected = status === "connected";
-  const awaitingApproval = taskState === "AwaitingApproval";
+  // Keep the newest line of the conversation in view.
+  useEffect(() => {
+    const box = conversationRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [lines]);
+
+  useEffect(
+    () => () => {
+      if (agentTimer.current) clearTimeout(agentTimer.current);
+      void roomRef.current?.disconnect();
+    },
+    [],
+  );
+
+  const connected = connection === "connected";
+  const status = headline({ connection, problem, agentState, taskState, muted });
+  const controls = taskControls(taskState);
+  const pending = connected && approval ? approvalView(approval) : null;
+  const tone = problem
+    ? "problem"
+    : pending
+      ? "waiting"
+      : connected
+        ? (taskState === "Paused" ? "paused" : muted ? "muted" : agentState ?? "listening")
+        : "idle";
+
   return (
-    <section aria-labelledby="session-heading">
-      <h2 id="session-heading">Session</h2>
-      <p role="status">{STATUS_TEXT[status]}</p>
-      <p role="alert">{urgent}</p>
+    <>
+      <section className="status" aria-labelledby="status-heading">
+        <h2 id="status-heading" className="visually-hidden">
+          Status
+        </h2>
+        <div className="status-line" data-tone={tone}>
+          <span className="signal" aria-hidden="true" />
+          <p role="status">
+            <strong className="status-title">
+              {status.title}
+              <span className="visually-hidden">.</span>
+            </strong>{" "}
+            <span className="status-detail">{status.detail}</span>
+          </p>
+        </div>
+        {/* Read out by screen readers; on screen the status line already shows the change. */}
+        <p role="alert" className="visually-hidden">
+          {urgent}
+        </p>
 
-      {connected ? (
-        <button type="button" onClick={end}>
-          End session
-        </button>
-      ) : (
-        <button type="button" onClick={start} disabled={status === "connecting"}>
-          Start session
-        </button>
+        <div className="controls">
+          {connected ? (
+            <>
+              {controls.stop && (
+                <button
+                  type="button"
+                  className={pending ? undefined : "primary"}
+                  onClick={() => send("stop")}
+                >
+                  Stop working
+                </button>
+              )}
+              {controls.resume && (
+                <button type="button" className="primary" onClick={() => send("resume")}>
+                  Continue
+                </button>
+              )}
+              <button type="button" aria-pressed={muted} onClick={toggleMute}>
+                Mute microphone
+              </button>
+              <button type="button" onClick={end}>
+                End session
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="primary"
+              onClick={start}
+              disabled={connection === "connecting"}
+            >
+              {connection === "error" ? "Start again" : "Start session"}
+            </button>
+          )}
+        </div>
+        {connected && (
+          <p className="hint">Press Escape at any time to stop work. The task pauses and keeps its progress.</p>
+        )}
+      </section>
+
+      {pending && (
+        <section className="approval" aria-labelledby="approval-heading">
+          <h2 id="approval-heading" tabIndex={-1} ref={approvalHeading}>
+            Approve this?
+          </h2>
+          <p className="readback">{pending.details}</p>
+          <div className="controls">
+            <button type="button" className="primary" onClick={() => send("approve")}>
+              {pending.yes}
+            </button>
+            <button type="button" onClick={() => send("decline")}>
+              {pending.no}
+            </button>
+          </div>
+        </section>
       )}
 
-      <h2>Task</h2>
-      <p role="status">{connected ? describeTaskState(taskState) : "No task is running."}</p>
-      <p>Press Escape at any time to stop work. The task pauses and keeps its progress.</p>
-      <button type="button" onClick={() => send("stop")} disabled={!connected}>
-        Stop working
-      </button>
-      <button type="button" onClick={() => send("resume")} disabled={!connected}>
-        Continue
-      </button>
-      <button type="button" onClick={() => send("cancel")} disabled={!connected}>
-        Cancel task
-      </button>
+      <details className="phrases">
+        <summary>What you can say</summary>
+        <dl>
+          <dt>Anything you want done</dt>
+          <dd>&ldquo;Reply to Lucas and say I&rsquo;m presenting.&rdquo;</dd>
+          <dt>&ldquo;Stop working&rdquo;</dt>
+          <dd>Pauses the task. Nothing new happens until you continue.</dd>
+          <dt>&ldquo;Continue&rdquo;</dt>
+          <dd>Picks the task up where it stopped.</dd>
+          <dt>&ldquo;Yes&rdquo; or &ldquo;No&rdquo;</dt>
+          <dd>Answers an email or event waiting for approval.</dd>
+          <dt>&ldquo;End session&rdquo; or &ldquo;Goodbye&rdquo;</dt>
+          <dd>Ends the session and turns the microphone off.</dd>
+        </dl>
+      </details>
 
-      <h2>Approval</h2>
-      <button type="button" onClick={() => send("approve")} disabled={!awaitingApproval}>
-        Yes, go ahead
-      </button>
-      <button type="button" onClick={() => send("decline")} disabled={!awaitingApproval}>
-        No, don&apos;t
-      </button>
-      <button type="button" onClick={() => send("repeat")} disabled={!connected}>
-        Repeat
-      </button>
+      <section aria-labelledby="typed-heading">
+        <h2 id="typed-heading">Type instead of speaking</h2>
+        <form className="typed" onSubmit={sendTyped}>
+          <label htmlFor="typed-request">Request, answer or correction</label>
+          <div className="typed-row">
+            <input
+              id="typed-request"
+              ref={typedInput}
+              type="text"
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              disabled={!connected}
+              autoComplete="off"
+            />
+            <button type="submit" disabled={!connected || !typed.trim()}>
+              Send
+            </button>
+          </div>
+        </form>
+      </section>
 
-      <h2>Type instead of speaking</h2>
-      <form onSubmit={sendTyped}>
-        <label htmlFor="typed-request">Request, answer or correction</label>
-        <input
-          id="typed-request"
-          type="text"
-          value={typed}
-          onChange={(event) => setTyped(event.target.value)}
-          disabled={!connected}
-          autoComplete="off"
-        />
-        <button type="submit" disabled={!connected || !typed.trim()}>
-          Send
-        </button>
-      </form>
-
-      <h2 id="conversation-heading">Conversation</h2>
-      <ol aria-labelledby="conversation-heading">
-        {lines.map((line) => (
-          <li key={line.id}>
-            <strong>{line.who}:</strong> {line.text}
-          </li>
-        ))}
-      </ol>
-    </section>
+      <section aria-labelledby="conversation-heading">
+        <h2 id="conversation-heading">Conversation</h2>
+        {lines.length === 0 ? (
+          <p className="empty">Nothing said yet.</p>
+        ) : (
+          <div
+            className="conversation"
+            ref={conversationRef}
+            tabIndex={0}
+            role="region"
+            aria-labelledby="conversation-heading"
+          >
+            <ol>
+              {lines.map((line) => (
+                <li key={line.id} data-who={line.who === "You" ? "you" : "assistant"}>
+                  <span className="who">{line.who}</span>
+                  <span className="said">{line.text}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </section>
+    </>
   );
 }
