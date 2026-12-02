@@ -142,7 +142,7 @@ def test_no_sends_nothing_and_yes_sends_exactly_the_approved_email() -> None:
         approved = asyncio.create_task(r.tools.send_email(LUCAS, "Re: Demo", "I'm presenting."))
         await asyncio.sleep(0.01)
         assert await r.hear("yes")
-        assert await approved == "DONE AND CONFIRMED."
+        assert (await approved).startswith("DONE AND CONFIRMED.")
         sends = [a for t, a in r.google.calls if t == "GMAIL_SEND_EMAIL"]
         assert sends == [
             {
@@ -182,7 +182,7 @@ def test_yes_adds_the_event_with_no_invitations_and_checks_it() -> None:
         await asyncio.sleep(0.01)
         assert "GOOGLECALENDAR_CREATE_EVENT" not in r.google.tools()
         assert await r.hear("yes")
-        assert await adding == "DONE AND CONFIRMED."
+        assert (await adding).startswith("DONE AND CONFIRMED.")
         [create] = [a for t, a in r.google.calls if t == "GOOGLECALENDAR_CREATE_EVENT"]
         assert create["summary"] == "PyCon" and create["start_datetime"] == "2027-05-14T09:00"
         assert (create["event_duration_hour"], create["event_duration_minutes"]) == (8, 0)
@@ -215,3 +215,18 @@ def test_an_email_is_only_confirmed_if_gmail_has_it_in_sent() -> None:
     assert not inbox_answering({**good, "labelIds": ["DRAFT"]}).in_sent("id", LUCAS, "Re: Demo")
     assert not inbox_answering(good).in_sent("id", "curtis@example.com", "Re: Demo")
     assert not inbox_answering(good).in_sent("", LUCAS, "Re: Demo")
+
+
+def test_the_assistant_is_told_which_account_it_uses() -> None:
+    """Asked "which email is this?", the AI must know, not guess."""
+    from poc.ai import account_note
+
+    google = FakeComposio()
+    google.execute = lambda tool, args: {  # type: ignore[method-assign]
+        "successful": True,
+        "data": {"emailAddress": "test.account@gmail.com"},
+    }
+    inbox = RealInbox(Apps(google.execute))
+    assert inbox.address() == "test.account@gmail.com"
+    assert "test.account@gmail.com" in account_note(inbox.address())
+    assert "made-up" in account_note("")

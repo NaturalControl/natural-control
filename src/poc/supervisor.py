@@ -62,7 +62,7 @@ class Supervisor:
                 self.say("Let me read it to the end first.")
                 self._say_readback(self.gate.pending.readback)
             else:
-                self.gate.answer(text)
+                self._answer(text)
             return True
         if self._paused():
             self.say("The task is paused. " + NEXT_STEP)
@@ -79,13 +79,24 @@ class Supervisor:
         elif key == "resume":
             await self.resume()
         elif key in ("approve", "decline"):
-            self.gate.answer("yes" if key == "approve" else "no")
+            self._answer("yes" if key == "approve" else "no")
 
     def on_idle(self) -> None:
         """The AI has finished its turn. A task with nothing pending is done."""
         if self.task is not None and self.task.state is State.WORKING and not self._busy():
             self.task.move(State.DONE)
             self._write("task_done")
+
+    def _answer(self, text: str) -> None:
+        """Pass a reply to the waiting action. A no is acknowledged here, in code: a spoken
+        reply can interrupt the AI's turn, and LiveKit then drops the AI's own answer."""
+        action = self.gate.pending
+        if self.gate.answer(text) and action is not None and classify(text) is Command.NO:
+            self.say(
+                "Okay, I didn't send it."
+                if action.kind == "send_email"
+                else "Okay, I didn't add it."
+            )
 
     # ---- stop and continue ---------------------------------------------------------
 

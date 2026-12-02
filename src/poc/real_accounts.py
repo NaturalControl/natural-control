@@ -65,6 +65,10 @@ class RealInbox:
     def __init__(self, apps: Apps) -> None:
         self._apps = apps
 
+    def address(self) -> str:
+        """The connected Gmail address, so the assistant can say which account it uses."""
+        return str(self._apps.run("GMAIL_GET_PROFILE", {}).get("emailAddress") or "")
+
     def search(self, query: str) -> list[Email]:
         """Gmail search, newest first. An empty query lists the inbox."""
         data = self._apps.run(
