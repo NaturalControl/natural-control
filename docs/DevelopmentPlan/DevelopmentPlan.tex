@@ -14,7 +14,7 @@ Table~\ref{tab:dev-revisions} summarizes the revision history.
 \toprule Date & Contributor & Change\\\midrule
 2026-09-23 & Aaron Loh / AI assistance & Initial review draft based on Aaron's planning interview; team ratification pending.\\
 2026-09-27 & Lucas DeBoer & Reviewed the contents.\\
-2026-10-02 & Team & Update POC plan\\
+2026-12-02 & Team & Updated POC plan\\
 \bottomrule
 \end{tabularx}
 \end{minipage}
@@ -193,7 +193,7 @@ with the user remaining in control of the system.
 
 \paragraph{Risk 1: The system may not work end to end by voice.} No team member
 has connected a voice session to an agent that calls tools or used any of the various external services 
-the project will use such as LiveKit (for voice) or OpenRouter (for a model). There is a risk that it will
+the project will use, such as LiveKit (for voice), OpenRouter (for a model), or Composio (for Gmail and Google Calendar). There is a risk that it will
 take the team much longer than planned to get the pieces to work together. All later features are based on
 the assumption that the user can control the system by voice alone, so this would delay all future milestones.
 
@@ -210,15 +210,15 @@ the assumption that the user can control the system by voice alone, so this woul
 \end{itemize}
 
 \paragraph{Risk 2: The agent may act without approval.} The model decides which
-tools to call, and instructing it to to ask first does not guarentee that it will.
+tools to call, and instructing it to ask first does not guarantee that it will.
 This matters more for blind users, who cannot see a wrong action happen, and because speech 
 input is often misheard \citep{AzenkotLee2013}. In the user interviews, one participant 
 said a voice tool ``just goes ahead and does whatever task it thinks you mean'' 
 (Interview Report, Finding~12). The check therefore runs in our code around each tool, 
 not only in the model's instructions. 
 
-\emph{Success:} The mock email and calendar events
-are not sent or created until the user confirms the details.
+\emph{Success:} The email and calendar events are not sent or created until the user confirms the details,
+and nothing happens if the user does not approve the action.
 
 \emph{If not overcome:} The system is limited to reading and
 drafting and has no permissions to send, create, or change anything.
@@ -233,25 +233,32 @@ as conversation. Subsequently, the user should be able to continue the task from
 stopped position without repeating finished steps or losing what the agent had already found. 
 
 \emph{Success:} In Task B, after ``stop working'', nothing new happens until ``continue'', 
-and then the task then carries on where it left off. 
+and then the task carries on where it left off. 
 
 \emph{If not overcome:} If the stop fails, require the system to ask for permission
 from the user before every action. If the continue fails, simply restart the task. 
 
-\paragraph{Demonstration.} Two different tasks using mocked email data and stubs where
-applicable. The presenter speaks every instruction and should not rely on the device screen.
+\paragraph{Demonstration.} Two tasks using the presenter's real Gmail and Google
+Calendar and a live website. Before the demonstration, Lucas and Curtis each send
+the presenter an email. The presenter speaks every instruction and does not rely
+on the device screen.
 \begin{itemize}
-\item \textbf{Task A, email (Risks 1 and 2):} ``Reply to Alex Chen's invitation
-and say Friday at 2 works for me.'' Alex Chen has sent two invitations, so the
-agent asks which one. The user responds that it is the design review email.
-The system reads the reply back, and it is sent only after the user confirms the send.
-\item \textbf{Task B, website (Risks 1, 2 and 3):} The user asks to find the latest
-conference on the \href{https://www.python.org/events/}(Python events page),0 
-say when and what the conference is, and add an event to their calendar for that date. 
-While the system is searching the website, the user says ``stop working'', 
-followed up by ``continue''. The system stops, and then continues and 
-adds the event to the calendar only after the user approves its details.
+\item \textbf{Task A, email (Risks 1 and 2):} The user asks the system to check
+the inbox for emails from Lucas or Curtis, and it reads them out. The user says
+``Reply to Curtis and say I can't make lunch.'' The system reads the reply back,
+the user says ``no'', and nothing is sent. The user then says ``Reply to Lucas and
+say yes, I'm presenting.'' The system reads it back, the user says ``yes'', and the
+system confirms the email was sent.
+\item \textbf{Task B, website and calendar (Risks 1, 2 and 3):} The user asks the
+system to go to the \href{https://www.python.org/events/}{Python events page} and
+read out the next three events. Partway through the list, the user says ``stop
+working'' and the system pauses. When the user says ``continue'', it picks up
+reading where it left off. The user then asks to add the first event
+to their calendar and when prompted for a time for the event gives a time of nine to five. 
+The system reads the event back, and it is added to the calendar only after the user says ``yes''.
 \end{itemize}
+Afterwards, the presenter shows the Gmail Sent folder, which contains only the
+reply to Lucas, and the new event in Google Calendar.
 
 \subsection{Later evaluation and provisional targets}\label{sec:evaluation}
 The following participant study and performance targets guide subsequent
